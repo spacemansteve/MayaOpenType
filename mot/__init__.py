@@ -41,11 +41,30 @@ class Invalid(ValueError):
     pass
 
 
-def parse(text, depth=2):
+def study_code(cp):
+    return 0xE000 <= cp <= 0xE0FF
+
+
+def parse_for_font(text, data):
+    extra = (
+        {s["cp"] for s in data["signs"] if study_code(s["cp"])}
+        if data.get("study") is True
+        else set()
+    )
+    return parse(text, study=extra)
+
+
+def parse(text, depth=2, *, study=frozenset()):
     if len(text) > 4096 or not 0 <= depth <= 16:
         raise Invalid("resource limit")
     tokens = [
-        TOKEN.get(ord(c), f"{ord(c):X}" if sign(ord(c)) else "?") for c in text
+        TOKEN.get(
+            ord(c),
+            f"{ord(c):X}"
+            if sign(ord(c)) or (study_code(ord(c)) and ord(c) in study)
+            else "?",
+        )
+        for c in text
     ] + ["$"]
     i = 0
 
@@ -221,13 +240,15 @@ def layout(text, data):
             )
 
     return [
-        p for i, n in enumerate(parse(text)) for p in place(n, (600 * i, 0, 600, 600))
+        p
+        for i, n in enumerate(parse_for_font(text, data))
+        for p in place(n, (600 * i, 0, 600, 600))
     ]
 
 
 def svg(text, data):
     parts = [
-        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {max(1, len(parse(text))) * 600} 600"><g transform="translate(0 600) scale(1 -1)">'
+        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {max(1, len(parse_for_font(text, data))) * 600} 600"><g transform="translate(0 600) scale(1 -1)">'
     ]
     for item in layout(text, data):
         color = "#b03020" if item["color"] else "#163349"

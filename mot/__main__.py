@@ -3,7 +3,7 @@ import json
 from dataclasses import asdict
 from pathlib import Path
 
-from . import layout, parse, svg
+from . import layout, parse_for_font, svg
 from .sample import scalars
 
 
@@ -15,6 +15,9 @@ def main():
     )
     witten.add_argument("art", type=Path)
     witten.add_argument("folder", type=Path, nargs="?", default=Path("build/witten"))
+    full = cmd.add_parser("syllabary", help="Build R4 and private study editions")
+    full.add_argument("art", type=Path)
+    full.add_argument("folder", type=Path, nargs="?", default=Path("build/syllabary"))
     demo = cmd.add_parser("demo")
     demo.add_argument("folder", type=Path, nargs="?", default=Path("build"))
     build = cmd.add_parser("build")
@@ -29,7 +32,7 @@ def main():
     ref.add_argument("--svg", type=Path)
     a = ap.parse_args()
     try:
-        if a.cmd == "witten":
+        if a.cmd in ("witten", "syllabary"):
             try:
                 from .witten import build as witten_build
             except ModuleNotFoundError as exc:
@@ -37,7 +40,11 @@ def main():
                     raise
                 ap.error("Install the artwork dependencies from requirements-art.txt")
 
-            witten_build(a.art, a.folder)
+            if a.cmd == "witten":
+                witten_build(a.art, a.folder)
+            else:
+                for edition in ("r4", "study"):
+                    witten_build(a.art, a.folder / edition, edition)
         elif a.cmd == "reference":
             text = scalars(a.text) if a.tokens else a.text
             data = json.loads(a.metadata.read_text())
@@ -45,7 +52,7 @@ def main():
                 json.dumps(
                     dict(
                         text=text,
-                        blocks=[asdict(n) for n in parse(text)],
+                        blocks=[asdict(n) for n in parse_for_font(text, data)],
                         placements=layout(text, data),
                     ),
                     indent=2,

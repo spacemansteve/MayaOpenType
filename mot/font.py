@@ -13,7 +13,7 @@ from fontTools.pens.transformPen import TransformPen
 from fontTools.pens.ttGlyphPen import TTGlyphPen
 from fontTools.ttLib import TTFont
 
-from . import COMP, CP, DAMAGE, PROFILE, TRANS, art_matrix, sign, variant
+from . import COMP, CP, DAMAGE, PROFILE, TRANS, art_matrix, sign, study_code, variant
 from .sample import sample
 
 
@@ -195,7 +195,13 @@ def validate(data, src):
 
     for s in data["signs"]:
         check(s)
-        if type(s["cp"]) != int or not sign(s["cp"]) or s["cp"] in codes:
+        if (
+            type(s["cp"]) != int
+            or not (
+                sign(s["cp"]) or (data.get("study") is True and study_code(s["cp"]))
+            )
+            or s["cp"] in codes
+        ):
             raise ValueError("sign scalar")
         codes.add(s["cp"])
     if not codes or len(data["ligatures"]) > 128 or len(data["insertions"]) > 128:
