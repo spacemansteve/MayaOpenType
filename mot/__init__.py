@@ -5,7 +5,10 @@ from dataclasses import dataclass
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-PROFILE = json.loads((ROOT / "spec/control-profile.json").read_text())
+SPEC = Path(__file__).parent / "spec"
+if not SPEC.is_dir():
+    SPEC = ROOT / "spec"
+PROFILE = json.loads((SPEC / "control-profile.json").read_text())
 CP = {k: v["cp"] for k, v in PROFILE["controls"].items()}
 TOKEN = {v: k for k, v in CP.items()}
 TRANS = ["r90", "r180", "r270", "mh", "mr90", "mr180", "mr270"]
