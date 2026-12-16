@@ -13,7 +13,7 @@ from fontTools.pens.transformPen import TransformPen
 from fontTools.pens.ttGlyphPen import TTGlyphPen
 from fontTools.ttLib import TTFont
 
-from . import COMP, CP, DAMAGE, PROFILE, TRANS, sign
+from . import COMP, CP, DAMAGE, PROFILE, TRANS, art_matrix, sign, variant
 from .sample import sample
 
 
@@ -26,7 +26,7 @@ def polygon(paths, w, h):
     return pen.glyph()
 
 
-def save(out, glyphs, widths, cmap, family, fea=""):
+def save(out, glyphs, widths, cmap, family, fea="", credit=None):
     if len(glyphs) > 65535:
         raise ValueError("glyph budget exceeded")
     fb = FontBuilder(1000, isTTF=True)
@@ -46,6 +46,11 @@ def save(out, glyphs, widths, cmap, family, fea=""):
             uniqueFontIdentifier=family + " 1",
         )
     )
+    if credit:
+        fb.font["name"].setName(credit, 9, 3, 1, 0x409)
+        fb.font["name"].setName(
+            "Artwork by " + credit + ". Experimental R4 proof.", 10, 3, 1, 0x409
+        )
     fb.setupOS2(
         sTypoAscender=800, sTypoDescender=-200, usWinAscent=800, usWinDescent=200
     )
@@ -121,9 +126,21 @@ def outline(src, name, t, w, h):
     return pen.glyph()
 
 
+def sized(src, s, t, w, h):
+    if "variants" not in s:
+        return outline(src, s["glyph"], t, w, h)
+    name = variant(s, t, w, h)
+    g = src["glyf"][name]
+    matrix = art_matrix(s, t, w, h, (g.xMin, g.yMin, g.xMax, g.yMax))
+    pen = TTGlyphPen(None)
+    target = ReverseContourPen(pen) if t.startswith("m") else pen
+    src.getGlyphSet()[name].draw(TransformPen(target, matrix))
+    return pen.glyph()
+
+
 def validate(data, src):
     if (
-        data["version"] != 1
+        data["version"] not in (1, 2)
         or data["profile"] != PROFILE["revision"]
         or not data["provenance"]
     ):
@@ -143,6 +160,31 @@ def validate(data, src):
             raise ValueError("invalid ID or source glyph " + name)
         if type(s.get("join_variants", False)) != bool:
             raise ValueError("join_variants must be boolean")
+        if data["version"] == 2:
+            variants = s.get("variants", {})
+            if not isinstance(variants, dict) or not variants:
+                raise ValueError("missing default drawing")
+            for size, glyph in variants.items():
+                if (
+                    size not in {"6x6", "3x6", "6x3", "3x3", "1.5x3", "3x1.5"}
+                    or glyph not in src["glyf"]
+                ):
+                    raise ValueError("invalid drawing " + size)
+                g = src["glyf"][glyph]
+                if (
+                    not g.numberOfContours
+                    or g.isComposite()
+                    or src["hmtx"][glyph][1] != g.xMin
+                ):
+                    raise ValueError("expected simple source with matching ink bearing")
+            if variant(s, "", 600, 600) != s["glyph"]:
+                raise ValueError("incorrect default drawing")
+            if s.get("frame") is not None:
+                l, b, r, top = s["frame"]
+                if not 0 <= l < r <= 1000 or not 0 <= b < top <= 1000:
+                    raise ValueError("invalid design frame")
+        elif "variants" in s:
+            raise ValueError("variants require v2")
         ids.add(name)
         for key, lo, hi in [("size", 1, 6), ("weights", 1, 3), ("anchor", 0, 1)]:
             if len(s[key]) != 2 or any(
@@ -237,7 +279,7 @@ def compile_font(ttf, metadata, out):
             cmap[s["cp"]] = name
         for t in [""] + TRANS:
             key = name + ("." + t if t else "")
-            glyphs[key] = outline(src, s["glyph"], t, 600, 600)
+            glyphs[key] = sized(src, s, t, 600, 600)
             widths[key] = 600
     plain = [k for k in glyphs if k.split(".")[0] in signs]
     for k in plain:
@@ -299,7 +341,7 @@ def compile_font(ttf, metadata, out):
                 base, *mods = k.removesuffix(".red").split(".")
                 t = mods[0] if mods else ""
                 if (base, t, w, h) not in cache:
-                    cache[base, t, w, h] = outline(src, signs[base]["glyph"], t, w, h)
+                    cache[base, t, w, h] = sized(src, signs[base], t, w, h)
                 if k.endswith(".red"):
                     name = k[:-4] + "." + tag + ".red"
                     glyphs[name[:-4]] = cache[base, t, w, h]
@@ -358,6 +400,20 @@ def compile_font(ttf, metadata, out):
             for a, b in zip(edges, edges[1:])
         ]
 
+    if data["version"] == 2:
+        # Four small signs opposite one large sign. These five-sign
+        # templates exercise the two smallest hand-drawn size classes.
+        for axis, other in [("hj", "vj"), ("vj", "hj")]:
+            chain = (" " + axis + " ").join(["S"] * 4)
+            boxes = (
+                [(150 * i, 300, 150, 300) for i in range(4)] + [(0, 0, 600, 300)]
+                if axis == "hj"
+                else [(0, 450 - 150 * i, 300, 150) for i in range(4)]
+                + [(300, 0, 300, 600)]
+            )
+            pattern(f"BS {chain} ES {other} S", boxes)
+            if axis == "vj":
+                pattern(chain + " hj S", boxes)
     for n in range(3, 0, -1):
         for m in range(3, 0, -1):
             left = " vj ".join(["S"] * n)
@@ -451,4 +507,12 @@ def compile_font(ttf, metadata, out):
         + positions
         + ["} mark;", "table GDEF { GlyphClassDef @S, , , ; } GDEF;"]
     )
-    save(out, glyphs, widths, cmap, "Maya OpenType Test", fea)
+    save(
+        out,
+        glyphs,
+        widths,
+        cmap,
+        data.get("family", "Maya OpenType Test"),
+        fea,
+        data.get("credit"),
+    )

@@ -1,6 +1,8 @@
 """Experimental Maya block parser and geometry. Coordinates are y-up."""
 
 import json
+import math
+import re
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -109,6 +111,37 @@ def subbox(box, region):
     return x + w * a, y + h * b, w * c, h * d
 
 
+def variant(s, t, w, h):
+    """Match a hand-drawn form in pre-transform coordinates."""
+    if t.endswith(("90", "270")):
+        w, h = h, w
+
+    def penalty(key):
+        a, b = map(float, key.split("x"))
+        u, v = math.log2(100 * a / w), math.log2(100 * b / h)
+        return (u - v) ** 2 + 0.25 * (u + v) ** 2, key
+
+    return s["variants"][min(s["variants"], key=penalty)]
+
+
+def art_matrix(s, t, w, h, bounds):
+    # Center ink with a 2% inset on each edge. Numerals share a design
+    # frame, so a single dot never grows to the size of a whole block.
+    left, bottom, right, top = bounds
+    if s.get("frame"):
+        left, bottom, right, top = s["frame"]
+    sx, sy = right - left, top - bottom
+    if t.endswith(("90", "270")):
+        sx, sy = sy, sx
+    scale = 0.96 * min(w / sx, h / sy)
+    x, y = orient(0, 0, t)
+    a, b = orient(1, 0, t)
+    c, d = orient(0, 1, t)
+    a, b, c, d = [z * scale for z in (a - x, b - y, c - x, d - y)]
+    cx, cy = (left + right) / 2, (bottom + top) / 2
+    return (a, b, c, d, w / 2 - a * cx - c * cy, h / 2 - b * cx - d * cy)
+
+
 def layout(text, data):
     bycp = {s["cp"]: s for s in data["signs"]}
 
@@ -168,7 +201,14 @@ def layout(text, data):
                 a, b = orient(*p, t)
                 return x + a * w, y + b * h
 
+            extra = {}
+            if "variants" in s:
+                name = variant(s, t, w, h)
+                drawing = data["drawings"][name]
+                a, b, c, d, e, f = art_matrix(s, t, w, h, drawing["bounds"])
+                extra = dict(variant=name, matrix=[a, b, c, d, e + x, f + y])
             yield dict(
+                **extra,
                 id=s["id"],
                 box=box,
                 span=(n.start, n.end),
@@ -177,7 +217,7 @@ def layout(text, data):
                 color="cm" in n.mods,
                 natural=s["size"][::-1] if t.endswith(("90", "270")) else s["size"],
                 damage=next((int(m[1:]) for m in n.mods if m in DAMAGE), 0),
-                polygons=[[point(p) for p in path] for path in s["paths"]],
+                polygons=[[point(p) for p in path] for path in s.get("paths", [])],
             )
 
     return [
@@ -191,6 +231,14 @@ def svg(text, data):
     ]
     for item in layout(text, data):
         color = "#b03020" if item["color"] else "#163349"
+        if "variant" in item:
+            path = data["drawings"][item["variant"]]["path"]
+            if not re.fullmatch(r"[MmLlHhVvQqTtZz0-9., +eE-]+", path):
+                raise Invalid("Expected quadratic outline")
+            matrix = " ".join(map(str, item["matrix"]))
+            parts.append(
+                f'<path transform="matrix({matrix})" fill="{color}" d="{path}"/>'
+            )
         for poly in item["polygons"]:
             points = " ".join(f"{x:g},{y:g}" for x, y in poly)
             parts.append(f'<polygon points="{points}" fill="{color}"/>')
