@@ -10,14 +10,6 @@ from .sample import scalars
 def main():
     ap = argparse.ArgumentParser(description="MayaOpenType R4 experiment")
     cmd = ap.add_subparsers(dest="cmd", required=True)
-    witten = cmd.add_parser(
-        "witten", help="Build local Witten pilot from reviewed SVGs"
-    )
-    witten.add_argument("art", type=Path)
-    witten.add_argument("folder", type=Path, nargs="?", default=Path("build/witten"))
-    full = cmd.add_parser("syllabary", help="Build R4 and private study editions")
-    full.add_argument("art", type=Path)
-    full.add_argument("folder", type=Path, nargs="?", default=Path("build/syllabary"))
     demo = cmd.add_parser("demo")
     demo.add_argument("folder", type=Path, nargs="?", default=Path("build"))
     build = cmd.add_parser("build")
@@ -32,20 +24,7 @@ def main():
     ref.add_argument("--svg", type=Path)
     a = ap.parse_args()
     try:
-        if a.cmd in ("witten", "syllabary"):
-            try:
-                from .witten import build as witten_build
-            except ModuleNotFoundError as exc:
-                if exc.name != "pathops":
-                    raise
-                ap.error("Install the artwork dependencies from requirements-art.txt")
-
-            if a.cmd == "witten":
-                witten_build(a.art, a.folder)
-            else:
-                for edition in ("r4", "study"):
-                    witten_build(a.art, a.folder / edition, edition)
-        elif a.cmd == "reference":
+        if a.cmd == "reference":
             text = scalars(a.text) if a.tokens else a.text
             data = json.loads(a.metadata.read_text())
             print(

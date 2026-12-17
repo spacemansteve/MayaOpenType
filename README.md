@@ -1,9 +1,5 @@
 # MayaOpenType
 
-[Complete Witten syllabary, offline composer and build instructions](SYLLABARY.md)
-
-[Witten pilot with real SVG artwork, local proof and build instructions](WITTEN.md)
-
 An experimental Python library for turning a static TrueType outline source and versioned sign metadata into a new OpenType font for [Codical Maya R4](spec/README.md). The reference parser and SVG layout run independently of the font compiler. The synthetic test suite uses original geometric shapes. See [results and limits](REPORT.md) before using the font.
 
 ![Actual HarfBuzz joins, grouping and a six-sign block](build/joins.png)
