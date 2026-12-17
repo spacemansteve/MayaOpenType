@@ -1,0 +1,1 @@
+Experimental R4 compiler and independent reference engine. Install the Python wheel with pip. The included maya.ttf uses synthetic signs for layout testing. See README.md and REPORT.md for scope and limitations.

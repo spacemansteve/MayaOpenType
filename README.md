@@ -56,3 +56,7 @@ compile_font("build/source.ttf", "build/sample.json", "build/custom.ttf")
 This repository contains the compiler, reference implementation, synthetic examples and tests. Its optional `svg` extra supplies path operations for the Illustrator subset in `mot.outlines`. The separate MayaWriting checkout owns the Witten artwork, sign catalog, edition recipes and editor. No app checkout, custom HarfBuzz or submodule is required here. Run the tests to generate the examples under build/.
 
 The Git history was extracted from the MayaOpenType directory in the local spacemansteve/font-tools fork through 18f9a25. Source commit trailers identify the corresponding original revisions. Earlier snapshots refer to the combined project. Microsoft EgyptianOpenType was a design reference. The original repository notice is retained in MICROSOFT-LICENSE.txt. Review release licensing before distribution.
+
+## Continuous integration
+
+GitHub Actions builds a wheel and runs the synthetic suite on pull requests and pushes to main. The initial private v0.1.0 release includes the wheel, synthetic font, rendered joins and SHA-256 checksums. The workflow skips publication when that release already exists.
