@@ -50,3 +50,9 @@ compile_font("build/source.ttf", "build/sample.json", "build/custom.ttf")
 * [Raw shaping JSON](build/shapes.json), [benchmark](build/stats.json), [CoreText output](build/native.txt) and [reference placements](build/placements.json).
 * [Joins](build/joins.png), [modifiers](build/modifiers.png), [recipes](build/recipes.png), [all masks](build/damage.png) and [proposal examples](build/proposal.png). PNGs are hb-view renders. Matching SVGs are independent diagrams without inter-block spacers, with gray damage areas instead of hatching.
 * Build products are local, ignored by Git and recreated by ./test.sh. No font installation or HarfBuzz replacement is required.
+
+## Project boundary
+
+This repository contains the compiler, reference implementation, synthetic examples and tests. Its optional `svg` extra supplies path operations for the Illustrator subset in `mot.outlines`. The separate MayaWriting checkout owns the Witten artwork, sign catalog, edition recipes and editor. No app checkout, custom HarfBuzz or submodule is required here. Run the tests to generate the examples under build/.
+
+The Git history was extracted from the MayaOpenType directory in the local spacemansteve/font-tools fork through 18f9a25. Source commit trailers identify the corresponding original revisions. Earlier snapshots refer to the combined project. Microsoft EgyptianOpenType was a design reference. The original repository notice is retained in MICROSOFT-LICENSE.txt. Review release licensing before distribution.
