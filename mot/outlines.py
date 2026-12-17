@@ -3,7 +3,6 @@ import re
 import xml.etree.ElementTree as ET
 import pathops as sk
 from fontTools.pens.cu2quPen import Cu2QuPen
-from fontTools.pens.svgPathPen import SVGPathPen
 from fontTools.pens.transformPen import TransformPen
 from fontTools.pens.ttGlyphPen import TTGlyphPen
 from fontTools.svgLib.path import SVGPath
