@@ -157,6 +157,8 @@ def art_matrix(s, t, w, h, bounds):
     a, b = orient(1, 0, t)
     c, d = orient(0, 1, t)
     a, b, c, d = [z * scale for z in (a - x, b - y, c - x, d - y)]
+    if not t and [round(w), round(h)] in s.get("fill_boxes", []):
+        a, d = 0.96 * w / sx, 0.96 * h / sy
     cx, cy = (left + right) / 2, (bottom + top) / 2
     return (a, b, c, d, w / 2 - a * cx - c * cy, h / 2 - b * cx - d * cy)
 
@@ -187,6 +189,15 @@ def layout(text, data):
         if n.op == "G":
             yield from place(n.kids[0], box)
         elif n.op in ("H", "V"):
+            if n.op == "H" and len(n.kids) == 2 and n.kids[1].op == "V":
+                cells = (n.kids[0], *n.kids[1].kids)
+                if len(cells) == 3 and all(not c.kids and not c.mods for c in cells):
+                    key = "/".join(info(c)["id"] for c in cells)
+                    recipe = data.get("quadrats", {}).get(key)
+                    if recipe:
+                        for cell, rect in zip(cells, recipe, strict=True):
+                            yield from place(cell, subbox(box, [v / 600 for v in rect]))
+                        return
             vertical = n.op == "V"
             weights = [weight(k, vertical) for k in n.kids]
             total = sum(weights)

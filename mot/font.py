@@ -382,6 +382,9 @@ def compile_font(ttf, metadata, out):
         rules.append("sub " + " ".join(parts) + ";")
 
     full = (0, 0, 600, 600)
+    for key, boxes in data.get("quadrats", {}).items():
+        left, top, bottom = key.split("/")
+        pattern(f"={left} hj ={top} vj ={bottom}", [tuple(b) for b in boxes])
     for key, r in data["insertions"].items():
         a, b = key.split("/")
         rect = tuple(round(600 * x) for x in r)
