@@ -160,6 +160,8 @@ def validate(data, src):
             raise ValueError("invalid ID or source glyph " + name)
         if type(s.get("join_variants", False)) != bool:
             raise ValueError("join_variants must be boolean")
+        if type(s.get("fill_cell", False)) != bool:
+            raise ValueError("fill_cell must be boolean")
         if data["version"] == 2:
             variants = s.get("variants", {})
             if not isinstance(variants, dict) or not variants:

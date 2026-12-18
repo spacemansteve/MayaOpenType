@@ -229,3 +229,17 @@ def test_random(built):
         assert any(
             r[0].startswith("ctrl") and r[-1] > 0 for r in shape(built, scalars(seq))
         )
+
+
+@pytest.mark.parametrize("transform", [""] + TRANS)
+def test_fill_cell(transform):
+    from mot import art_matrix
+
+    bounds = (20, 40, 420, 540)
+    a, b, c, d, e, f = art_matrix({"fill_cell": True}, transform, 200, 600, bounds)
+    corners = [
+        (a * x + c * y + e, b * x + d * y + f)
+        for x in (20, 420) for y in (40, 540)
+    ]
+    xs, ys = zip(*corners)
+    assert (min(xs), min(ys), max(xs), max(ys)) == pytest.approx((4, 12, 196, 588))
