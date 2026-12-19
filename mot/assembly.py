@@ -44,41 +44,68 @@ def templates(data):
     def group(axis, n):
         return "BS " + run(axis, n) + " ES"
 
+    def weighted(token, value):
+        return token + (f" C{value}" if value else "")
+
+    def pairs(axis, left, right):
+        # Only a sign or a closed group can take a postfix. A bare stack
+        # ends in a sign, so a trailing C would resize that sign instead.
+        options = [
+            range(4) if t == "S" or t.endswith(" ES") else (0,) for t in (left, right)
+        ]
+        for a, b in product(*options):
+            pattern = f"{weighted(left, a)} {axis} {weighted(right, b)}"
+            yield pattern, divide(FULL, axis, [a or 3, b or 3])
+
     for axis, other in (AXES, AXES[::-1]):
         for n in range(1, 7):
             boxes = divide(FULL, axis, [1] * n)
             add(run(axis, n), boxes)
-            add(group(axis, n), boxes)
-            add("BS " + group(axis, n) + " ES", boxes)
-            for side, weight in product((0, 1), range(4)):
-                weights = [3, 3]
-                weights[side] = weight or 3
-                pair = divide(FULL, other, weights)
-                for depth in (1, 2):
-                    part = "BS " * depth + run(axis, n) + " ES" * depth
-                    if weight:
-                        part += " C" + str(weight)
-                    tokens = ["S", "S"]
-                    tokens[side] = part
-                    cells = pair.copy()
-                    cells[side : side + 1] = divide(pair[side], axis, [1] * n)
-                    add((" " + other + " ").join(tokens), cells)
-        for a, b in product(range(4), repeat=2):
-            left, right = ["S" + (f" C{v}" if v else "") for v in (a, b)]
-            add(f"{left} {axis} {right}", divide(FULL, axis, [a or 3, b or 3]))
+            # A leading weighted group fills the quadrat until a join arrives.
+            for value in range(4):
+                add(weighted(group(axis, n), value), boxes)
+                add(weighted("BS " + group(axis, n) + " ES", value), boxes)
+        # A binary join divides the outer box first. Subdivide each
+        # operand independently along the perpendicular axis.
+        terms = {"S": 1, **{group(axis, n): n for n in range(1, 7)}}
+        if axis == "vj":
+            terms.update({run(axis, n): n for n in range(2, 7)})
+        for (left, m), (right, n) in product(terms.items(), repeat=2):
+            for pattern, (first, second) in pairs(other, left, right):
+                add(
+                    pattern,
+                    divide(first, axis, [1] * m) + divide(second, axis, [1] * n),
+                )
+        for side, n in product((0, 1), range(1, 7)):
+            nodes = ["S", "S"]
+            nodes[side] = "BS " + group(axis, n) + " ES"
+            for pattern, boxes in pairs(other, *nodes):
+                boxes[side : side + 1] = divide(boxes[side], axis, [1] * n)
+                add(pattern, boxes)
+        # A pair inside a group next to a single sign may also have
+        # internal weights. A vertical pair can omit its brackets.
+        for side, a, b in product((0, 1), range(4), range(4)):
+            if not (a or b):
+                continue
+            inner = f"{weighted('S', a)} {axis} {weighted('S', b)}"
+            if side == 0:
+                for value in range(4):
+                    add(
+                        weighted(f"BS {inner} ES", value),
+                        divide(FULL, axis, [a or 3, b or 3]),
+                    )
+            for part in [f"BS {inner} ES"] + ([inner] if axis == "vj" else []):
+                nodes = ["S", "S"]
+                nodes[side] = part
+                for pattern, boxes in pairs(other, *nodes):
+                    boxes[side : side + 1] = divide(boxes[side], axis, [a or 3, b or 3])
+                    add(pattern, boxes)
         # Decorated leaves and damage use the full and half-block inventory.
         for a, b in product(("S", "T", "S D", "T D"), repeat=2):
             add(f"{a} {axis} {b}", divide(FULL, axis, [1, 1]))
         # Weight 3 is explicit but leaves the default half-cell size unchanged.
         for a, b in (("S C3", "T"), ("T", "S C3")):
             add(f"{a} {axis} {b}", divide(FULL, axis, [1, 1]))
-        # Parallel grouped rows or columns, including unequal lengths.
-        for m, n in product(range(2, 7), repeat=2):
-            pair = divide(FULL, other, [1, 1])
-            add(
-                group(axis, m) + " " + other + " " + group(axis, n),
-                divide(pair[0], axis, [1] * m) + divide(pair[1], axis, [1] * n),
-            )
         # Regular grids. Bound the expanded context to 60 input glyphs.
         for count, n in product(range(3, 7), range(2, 7)):
             if count * (3 * n + 2) - 1 <= 60:
@@ -96,15 +123,13 @@ def templates(data):
             parts = ["S", "S"]
             parts[inner] = group(axis, 2)
             nodes[outer] = "BS " + (" " + other + " ").join(parts) + " ES"
-            boxes = divide(FULL, axis, [1, 1])
-            sub = divide(boxes[outer], other, [1, 1])
-            sub[inner : inner + 1] = divide(sub[inner], axis, [1, 1])
-            boxes[outer : outer + 1] = sub
-            add((" " + axis + " ").join(nodes), boxes)
-    # Maya vertical joins bind more tightly than horizontal joins.
-    for counts in [(a, b) for a, b in product(range(1, 7), repeat=2)] + list(
-        product((1, 2, 3), repeat=3)
-    ):
+            for pattern, boxes in pairs(axis, *nodes):
+                sub = divide(boxes[outer], other, [1, 1])
+                sub[inner : inner + 1] = divide(sub[inner], axis, [1, 1])
+                if all(min(b[2:]) >= 100 for b in sub):
+                    boxes[outer : outer + 1] = sub
+                    add(pattern, boxes)
+    for counts in product((1, 2, 3), repeat=3):
         columns = divide(FULL, "hj", [1] * len(counts))
         add(
             " hj ".join(run("vj", n) for n in counts),
@@ -269,7 +294,11 @@ def compile_assembly(src, data, out, *, preview=False):
         return lookup(name, [f"sub @{kind} by @{name};"])
 
     rules = []
-    for pattern, boxes in patterns.items():
+    # Keep contextual subtables within 16-bit offsets while retaining
+    # longest-first matching in one lookup (including exact exceptions).
+    for index, (pattern, boxes) in enumerate(patterns.items()):
+        if index and index % 120 == 0:
+            rules.append("subtable;")
         steps = []
         i = 0
         for token in pattern.split():
@@ -309,20 +338,26 @@ def compile_assembly(src, data, out, *, preview=False):
     klass("Ink", sorted(ink))
     klass("Mask", sorted(masks))
     klass("Slots", positions)
-    defs.extend(
-        [
-            "markClass @Ink <anchor 0 0> @Drawing;",
-            "markClass @Mask <anchor 0 0> @Hatch;",
-        ]
-    )
+    # Each MarkArray record costs four bytes before anchors. Bound the
+    # arrays well below the 16-bit offset limit and keep glyph ID order
+    # for compact coverage ranges.
+    drawings = [name for name in glyphs if name in ink]
+    draw_rules = []
+    for start in range(0, len(drawings), 8000):
+        klass(f"Ink{start}", drawings[start : start + 8000])
+        defs.append(f"markClass @Ink{start} <anchor 0 0> @Drawing{start};")
+        draw_rules.append(
+            f"lookup Draw{start} {{ pos mark @Slots <anchor 0 0> mark @Drawing{start}; }} Draw{start};"
+        )
+    defs.append("markClass @Mask <anchor 0 0> @Hatch;")
     anchors = []
     for name in positions:
         x, y = name[2:].split("_")
         anchors.append(f"<anchor {x} {y}> mark @M{name}")
     defs.append("feature mark { pos base quadrat " + " ".join(anchors) + "; } mark;")
-    defs.append("""feature mkmk {
-lookup Draw { pos mark @Slots <anchor 0 0> mark @Drawing; } Draw;
-lookup Hatch { pos mark @Ink <anchor 0 0> mark @Hatch; } Hatch;
+    defs.append("feature mkmk {")
+    defs.extend(draw_rules)
+    defs.append("""lookup Hatch { pos mark @Ink <anchor 0 0> mark @Hatch; } Hatch;
 } mkmk;
 table GDEF { GlyphClassDef [quadrat space], , [@Slots @Ink @Mask skip], ; } GDEF;""")
     out.parent.mkdir(parents=True, exist_ok=True)
