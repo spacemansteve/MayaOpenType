@@ -69,6 +69,9 @@ def templates(data):
         # Decorated leaves and damage use the full and half-block inventory.
         for a, b in product(("S", "T", "S D", "T D"), repeat=2):
             add(f"{a} {axis} {b}", divide(FULL, axis, [1, 1]))
+        # Weight 3 is explicit but leaves the default half-cell size unchanged.
+        for a, b in (("S C3", "T"), ("T", "S C3")):
+            add(f"{a} {axis} {b}", divide(FULL, axis, [1, 1]))
         # Parallel grouped rows or columns, including unequal lengths.
         for m, n in product(range(2, 7), repeat=2):
             pair = divide(FULL, other, [1, 1])
