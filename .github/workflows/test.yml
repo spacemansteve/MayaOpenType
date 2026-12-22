@@ -32,12 +32,23 @@ jobs:
           ./test.sh
           cp LICENSE MICROSOFT-LICENSE.txt dist/
           cp build/maya.ttf build/joins.png dist/
-      - name: Publish initial private release after tests
-        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && github.event.repository.private
+          wheel=dist/maya_opentype-0.1.1-py3-none-any.whl
+          python -m zipfile -t "$wheel"
+          unzip -p "$wheel" '*/licenses/LICENSE' | cmp - LICENSE
+          unzip -p "$wheel" '*/licenses/MICROSOFT-LICENSE.txt' | cmp - MICROSOFT-LICENSE.txt
+          python -m pip install --force-reinstall --no-deps "$wheel"
+          (cd "$RUNNER_TEMP" && maya-opentype demo build)
+      - name: Release v0.1.1 after tests and verify the uploaded downloads
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.event.repository.private && startsWith(github.event.head_commit.message, 'Release v0.1.1 ')
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if gh release view v0.1.0 >/dev/null 2>&1; then exit 0; fi
+          set -euo pipefail
           cd dist
           sha256sum * > SHA256SUMS
-          gh release create v0.1.0 --target "$GITHUB_SHA" --title "MayaOpenType v0.1.0" --notes-file ../RELEASE.md ./*
+          gh release create v0.1.1 --latest=false --target "$GITHUB_SHA" --title "MayaOpenType v0.1.1" --notes-file ../RELEASE.md ./*
+          gh release download v0.1.1 --dir "$RUNNER_TEMP/downloads"
+          cmp SHA256SUMS "$RUNNER_TEMP/downloads/SHA256SUMS"
+          (cd "$RUNNER_TEMP/downloads" && sha256sum -c SHA256SUMS)
+          gh release edit v0.1.1 --latest
+          gh release edit v0.1.0 --title "MayaOpenType v0.1.0 (superseded by v0.1.1)" --latest=false
