@@ -1,12 +1,25 @@
 # MayaOpenType
 
-An experimental Python library for turning a static TrueType outline source and versioned sign metadata into a new OpenType font for [Codical Maya R4](spec/README.md). The reference parser and SVG layout run independently of the font compiler. The synthetic test suite uses original geometric shapes. See [results and limits](REPORT.md) before using the font.
+MayaOpenType is an experimental **font compiler for Maya glyphs**. It builds OpenType fonts (`.ttf`) with rules that select, size and position glyphs to form blocks. Those rules travel with the font, so a standard shaping engine such as HarfBuzz can build the glyph blocks as you type.  These rules were defined in the Unicode Proposal to Encode Codical Maya Hieroglyphs.
 
-![Actual HarfBuzz joins, grouping and a six-sign block](build/joins.png)
 
-## Reproduce
+## From SVG drawings to MayaWitten.ttf
 
-Run from MayaOpenType with Python 3.11+ and HarfBuzz utilities on PATH. On macOS the utilities came from Homebrew harfbuzz. On Debian the utilities package is libharfbuzz-bin. The test script optionally uses Swift on macOS. The pinned wheel set was tested on Apple Silicon with Python 3.14.7.
+The [MayaWriting](https://github.com/spacemansteve/MayaWriting) project uses this compiler to turn Tommy Witten’s original SVG drawings and glyph metadata into the Maya Witten font.
+
+1. **Prepare the outlines.** MayaWriting’s [build script](https://github.com/spacemansteve/MayaWriting/blob/main/witten.py) uses [MayaOpenType’s SVG conversion tools](mot/outlines.py) to turn the drawings into TrueType outlines. It writes an intermediate font and a JSON file describing the signs, code points and available drawing variants.
+2. **Compile the font.** The [compiler](mot/font.py) reads those two files. Its [assembly code](mot/assembly.py) generates the OpenType rules that select a drawing for each position in a block and place it alongside the other signs.
+3. **Finish the Maya Witten edition.** The build script sets the font metrics, credits Tommy Witten and adds the version and license information to `MayaWitten.ttf`.
+
+To build Maya Witten or try the editor and Unicode Explorer, follow the [MayaWriting instructions](https://github.com/spacemansteve/MayaWriting#run-the-editor-locally). To see how the compiler works, use the demo below. It uses simple geometric shapes so you can see exactly where each sign lands.
+
+## Scope
+
+The compiler implements a subset of the [R4 proposal for encoding codical Maya glyphs](spec/README.md). Character assignments are provisional. The compiler generates rules for a finite set of layouts, so a sequence the reference parser understands can still exceed the font’s capabilities. See the [engineering report](REPORT.md) for measured results and limitations.
+
+## Compile a demo font and render your first block
+
+Use Python 3.11 or later and install the HarfBuzz utilities `hb-shape` and `hb-view` (Homebrew `harfbuzz` or Ubuntu `libharfbuzz-bin`). The tested environment uses Python 3.14. From the repository root, run the following commands in a macOS or Linux shell.
 
 ```sh
 python3 -m venv .venv
@@ -20,15 +33,19 @@ python -m mot reference --tokens 'A vj B hj C' --svg build/reference.svg
 ./test.sh
 ```
 
-The existing local .venv is usable directly. With dependencies installed, python -m mot works from this directory without installing the package. The reference command accepts literal Unicode by default. The optional --tokens flag accepts space-separated hex scalars, control labels and synthetic aliases A through J. No private-use characters are required.
+Open `build/example.png` beside `build/reference.svg`. Both should show the three shapes in the arrangement described above. The PNG comes from the compiled font. The SVG comes from the independent layout engine. The JSON printed by `hb-shape` gives the glyphs, offsets and advances used to draw the block.
 
-## Use another source
+The reference command accepts Unicode text directly. With `--tokens` it accepts hexadecimal code points, control labels and the synthetic aliases A through J. You can run the demo without installing a font or modifying HarfBuzz.
+
+## Compile a font from your own outlines and metadata
 
 ```sh
 python -m mot build build/source.ttf build/sample.json build/custom.ttf
 ```
 
 Replace the first two paths with a licensed static glyf font and matching [metadata](spec/metadata.md). Use fresh output paths. Demo and test commands regenerate files under build. The compiler also writes a sibling .fea file. It creates a new font, dropping unrelated tables and metadata.
+
+You can also call the compiler from Python. This example uses the demo files and compares the parsed structure with the expected arrangement.
 
 ```python
 import json
@@ -44,19 +61,20 @@ Path("build/preview.svg").write_text(svg(text, data))
 compile_font("build/source.ttf", "build/sample.json", "build/custom.ttf")
 ```
 
-## Outputs
+The optional `svg` extra provides path operations for the subset of SVG supported by `mot.outlines`. Check the rights to your source artwork and supply the appropriate credits, license and embedding permissions for each generated font.
 
-* [Test font](build/maya.ttf), [source](build/source.ttf), [metadata](build/sample.json), [rules](build/maya.fea) and [full stress font](build/full/maya.ttf).
-* [Raw shaping JSON](build/shapes.json), [benchmark](build/stats.json), [CoreText output](build/native.txt) and [reference placements](build/placements.json).
-* [Joins](build/joins.png), [modifiers](build/modifiers.png), [recipes](build/recipes.png), [all masks](build/damage.png) and [proposal examples](build/proposal.png). PNGs are hb-view renders. Matching SVGs are independent diagrams without inter-block spacers, with gray damage areas instead of hatching.
-* Build products are local, ignored by Git and recreated by ./test.sh. No font installation or HarfBuzz replacement is required.
+## Tests and contributions
 
-## Project boundary
+Run `./test.sh` after changing the parser, compiler or layout engine. It regenerates local files under `build/`, including the synthetic font, shaping results, comparison images and a full-repertoire stress test. On macOS it also checks CoreText if Swift is available. GitHub Actions builds the Python wheel and runs the synthetic tests on pushes to main and pull requests.
 
-This repository contains the compiler, reference implementation, synthetic examples and tests. Its optional `svg` extra supplies path operations for the Illustrator subset in `mot.outlines`. The separate MayaWriting checkout owns the Witten artwork, sign catalog, edition recipes and editor. No app checkout, custom HarfBuzz or submodule is required here. Run the tests to generate the examples under build/.
+[Report an issue](https://github.com/spacemansteve/MayaOpenType/issues) with the smallest sequence that demonstrates the problem, the expected arrangement, the font version and your shaping engine. A synthetic example makes it easier for others to reproduce the problem without sharing restricted artwork.
 
-The Git history was extracted from the MayaOpenType directory in the local spacemansteve/font-tools fork through 18f9a25. Source commit trailers identify the corresponding original revisions. Earlier snapshots refer to the combined project. Microsoft EgyptianOpenType was a design reference. The original repository notice is retained in MICROSOFT-LICENSE.txt. Review release licensing before distribution.
+## Acknowledgements and provenance
 
-## Continuous integration
+**Carlos Pallan, Andrew Glass, Céline Tamignaux and Nick Sahler** describe the joining and formatting controls in [Proposal to Encode Codical Maya Hieroglyphs, revision R4](https://www.unicode.org/L2/L2026/26145r4-codical-maya.pdf). The [revision notes](spec/README.md) record the proposal versions and implementation decisions.
 
-GitHub Actions builds a wheel and runs the synthetic suite on pull requests and pushes to main. The initial private v0.1.0 release includes the wheel, synthetic font, rendered joins and SHA-256 checksums. The workflow skips publication when that release already exists.
+Microsoft’s EgyptianOpenType project served as a design reference. This repository was extracted from the MayaOpenType directory of the spacemansteve/font-tools fork through `18f9a25`. Source commit trailers identify the corresponding original revisions. Earlier snapshots refer to the combined project.
+
+## License
+
+Original code © 2026 Steve McDonald, released under the [MIT License](LICENSE). Retain the [Microsoft notice](MICROSOFT-LICENSE.txt) with distributions. The [MayaWriting licenses](https://github.com/spacemansteve/MayaWriting#copyright-and-licenses) cover the companion project’s code, drawings and fonts separately.

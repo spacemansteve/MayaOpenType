@@ -30,6 +30,7 @@ jobs:
           python -m pip install -r requirements.txt
           python -m pip wheel --no-deps --wheel-dir dist .
           ./test.sh
+          cp LICENSE MICROSOFT-LICENSE.txt dist/
           cp build/maya.ttf build/joins.png dist/
       - name: Publish initial private release after tests
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && github.event.repository.private
